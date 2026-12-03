@@ -4,6 +4,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Temporary alias for validation with the existing Grout CI job.
+if [[ "${OPENPEROUTER_DATAPATH:-}" == grout ]]; then
+  export OPENPEROUTER_DATAPATH=grout-sriov-emulated
+fi
+
 uname -a
 cat /etc/*release*
 
@@ -24,7 +29,6 @@ echo "=== Deploy OpenPERouter ==="
 bash "$SCRIPT_DIR/deploy_openperouter.sh"
 
 echo "=== Deploy Docker ==="
-
 bash "$SCRIPT_DIR/deploy_docker.sh"
 
 echo "=== Setup CLAB ==="
