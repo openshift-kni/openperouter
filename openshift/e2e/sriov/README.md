@@ -59,8 +59,8 @@ export KUBECONFIG=<path>
 OPENPEROUTER_BUNDLE_IMAGE=<bundle> openshift/e2e/sriov/deploy.sh
 
 # 2. Run the suite, twice in a row: the second run proves the cleanup works:
-openshift/e2e/baremetal/run_tests.sh
-openshift/e2e/baremetal/run_tests.sh
+openshift/e2e/sriov/run_tests.sh
+openshift/e2e/sriov/run_tests.sh
 
 # 3. Remove both operators:
 openshift/e2e/sriov/undeploy.sh
