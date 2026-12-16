@@ -26,6 +26,11 @@ There is no containerlab and no leaf: the two routers peer directly with iBGP
 
 ## Requirements
 
+- Both operators must already be installed, by whatever actor owns the
+  cluster setup: the suite assumes openperouter is running and fails right
+  away, with an explicit error, if the SR-IOV operator's API does not answer
+  (it lists an `SriovNetworkNodePolicy`). `deploy.sh` is one way to get
+  there; it is not run by the suite.
 - An OpenShift cluster with **two bare-metal workers** whose cluster network
   does not use the test NICs.
 - One SR-IOV PF per worker, connected to each other (direct link or a switch),
