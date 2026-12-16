@@ -9,12 +9,11 @@ require (
 	github.com/onsi/ginkgo/v2 v2.33.1
 	github.com/onsi/gomega v1.44.0
 	github.com/openperouter/openperouter v0.0.0-00010101000000-000000000000
-	github.com/openshift-kni/k8sreporter v1.0.7
 	k8s.io/api v0.37.3
 	k8s.io/apiextensions-apiserver v0.37.3
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v0.37.3
-	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
+	k8s.io/utils v0.0.0-20261209134722-0fdc4ec4e9cd
 	sigs.k8s.io/controller-runtime v0.25.3
 	sigs.k8s.io/yaml v1.6.0
 )
