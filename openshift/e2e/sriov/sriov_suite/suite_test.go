@@ -3,6 +3,7 @@
 package sriov_e2e
 
 import (
+	"context"
 	"flag"
 	"os"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/openperouter/openperouter/e2etests/pkg/frrk8s"
 	"github.com/openperouter/openperouter/e2etests/pkg/k8sclient"
 	"github.com/openperouter/openperouter/e2etests/pkg/openperouter"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 )
 
@@ -59,6 +61,17 @@ var _ = ginkgo.BeforeSuite(func() {
 
 	sriovClient, err = dynamic.NewForConfig(clientconfig)
 	Expect(err).NotTo(HaveOccurred(), "creating the dynamic client")
+
+	// The operators are installed by an actor outside the suite: openperouter
+	// is only waited for below, and the SR-IOV operator is proven installed by
+	// its API answering. A failed listing means it is missing: fail, do not
+	// skip.
+	ginkgo.By("Checking that the SR-IOV network operator is installed")
+	_, err = sriovClient.Resource(nodePolicyGVR).Namespace(sriovNamespace).
+		List(context.Background(), metav1.ListOptions{})
+	Expect(err).NotTo(HaveOccurred(),
+		"listing the SriovNetworkNodePolicies in %s: is the SR-IOV network operator installed?",
+		sriovNamespace)
 
 	cs = k8sclient.New()
 
