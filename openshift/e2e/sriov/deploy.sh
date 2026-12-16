@@ -2,7 +2,7 @@
 #
 # Install and configure openperouter (grout datapath) and the SR-IOV network
 # operator on an existing OpenShift cluster, for the bare-metal VF-to-VF e2e
-# suite (../baremetal/run_tests.sh). This script creates no test objects:
+# suite (./run_tests.sh). This script creates no test objects:
 # node policies, trunks, underlays, VNIs and pods belong to the Go suite.
 #
 # Usage: KUBECONFIG=<path> OPENPEROUTER_BUNDLE_IMAGE=<image> ./deploy.sh
@@ -333,4 +333,4 @@ for phase in preflight hugepages catalogs openperouter sriov; do
     log "==== $phase"
     "$phase"
 done
-log "setup complete: run openshift/e2e/baremetal/run_tests.sh"
+log "setup complete: run openshift/e2e/sriov/run_tests.sh"

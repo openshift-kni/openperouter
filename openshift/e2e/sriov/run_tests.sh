@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Run the bare-metal SR-IOV VF-to-VF Ginkgo suite against an OpenShift cluster
-# prepared with ../sriov/deploy.sh. Run it twice in a row: the second run
-# proves that the suite cleans up after itself.
+# prepared with ./deploy.sh. Run it twice in a row: the second run proves that
+# the suite cleans up after itself.
 #
 # Environment:
 #   KUBECONFIG    cluster to test (the suite resolves it the standard way:
@@ -16,7 +16,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRIOV_DIR="$(cd "$SCRIPT_DIR/../sriov" && pwd)"
 
 KUBECTL_BIN=${OC_BIN:-}
 if [[ -z $KUBECTL_BIN ]]; then
@@ -53,7 +52,7 @@ if [[ -n ${NIC_PAIR:-} ]]; then
     test_flags+=("--nic-pair=$NIC_PAIR")
 fi
 
-cd "$SRIOV_DIR"
+cd "$SCRIPT_DIR"
 run_ginkgo \
     --junit-report=junit_sriov.xml \
     --output-dir="$REPORT_PATH" \
