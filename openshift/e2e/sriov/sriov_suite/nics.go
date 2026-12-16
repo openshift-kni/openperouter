@@ -47,120 +47,20 @@ func internalIP(node corev1.Node) (string, error) {
 	return "", fmt.Errorf("node %s has no internal IP address", node.Name)
 }
 
-// nicProbeScript lists the spare SR-IOV NICs of a node and ARP-probes each of
-// them towards the peer worker. It runs as `bash -c <script> <node> <peerIP>`,
-// so $0 is the node name and $1 the peer IP, and prints one line per
-// candidate: node|nic|mac|driver|totalvfs|model|replymac
-//
-// Candidates must support SR-IOV, must not be enslaved (the cluster network
-// uses the ones that have a master) and must have a link. `arping -D` asks
-// from 0.0.0.0, so nothing is configured on the nodes: Linux answers ARP on
-// whichever NIC received the request, so the MAC in the reply identifies the
-// NIC at the other end. arping -D exits NONZERO when it does get a reply,
-// hence the `|| true`.
-const nicProbeScript = `
-for dev in /sys/class/net/*; do
-  [ -e "$dev/device/sriov_totalvfs" ] || continue
-  [ -e "$dev/master" ] && continue
-  [ "$(cat "$dev/carrier" 2>/dev/null)" = 1 ] || continue
-  nic=${dev##*/}
-  mac=$(cat "$dev/address")
-  driver=$(basename "$(readlink "$dev/device/driver")" 2>/dev/null)
-  totalvfs=$(cat "$dev/device/sriov_totalvfs")
-  pci=$(basename "$(readlink "$dev/device")")
-  model=$(lspci -s "$pci" 2>/dev/null | sed 's/.* controller: //; s/ (rev .*//')
-  reply=""
-  out=$(arping -D -c 3 -w 3 -I "$nic" "$1" 2>/dev/null) || true
-  reply=$(printf '%s' "$out" | grep -oP 'reply from .*\[\K[^]]+' | head -1)
-  printf '%s|%s|%s|%s|%s|%s|%s\n' "$0" "$nic" "$mac" "$driver" "$totalvfs" "$model" "$reply"
-done
-`
-
 // discoverNICPair finds the connected SR-IOV NIC pair to use, either
-// automatically or from the --nic-pair flag, and validates it. It fails when
-// no usable pair exists: whoever runs the suite expects it to run.
+// automatically or from the --nic-pair flag. nicdiscovery.Discover owns the
+// whole flow: probing, pairing, selection and validation. It fails when no
+// usable pair exists: whoever runs the suite expects it to run.
 func discoverNICPair(nodes []corev1.Node, flagValue string) (nicdiscovery.Pair, error) {
-	var probes []nicdiscovery.Probe
-	iommuByNode := map[string]bool{}
-	for i, node := range nodes {
-		peerIP, err := internalIP(nodes[1-i])
+	workers := make([]nicdiscovery.Worker, 0, len(nodes))
+	for _, node := range nodes {
+		ip, err := internalIP(node)
 		if err != nil {
 			return nicdiscovery.Pair{}, err
 		}
-		nodeExec := executor.ForNode(node.Name)
-		out, err := nodeExec.Exec("bash", "-c", nicProbeScript, node.Name, peerIP)
-		if err != nil {
-			return nicdiscovery.Pair{}, fmt.Errorf("probing the NICs of node %s: %w", node.Name, err)
-		}
-		parsed, err := nicdiscovery.ParseProbes(out)
-		if err != nil {
-			return nicdiscovery.Pair{}, fmt.Errorf("parsing the probe output of node %s: %w", node.Name, err)
-		}
-		probes = append(probes, parsed...)
-		iommu, err := iommuOn(nodeExec)
-		if err != nil {
-			return nicdiscovery.Pair{}, fmt.Errorf("checking the IOMMU of node %s: %w", node.Name, err)
-		}
-		iommuByNode[node.Name] = iommu
+		workers = append(workers, nicdiscovery.Worker{Name: node.Name, InternalIP: ip})
 	}
-
-	pairs := nicdiscovery.Pairs(probes)
-	pair, err := selectPair(flagValue, pairs)
-	if err != nil {
-		return nicdiscovery.Pair{}, err
-	}
-	if err := nicdiscovery.Validate(pair, iommuByNode); err != nil {
-		return nicdiscovery.Pair{}, err
-	}
-	return pair, nil
-}
-
-func selectPair(flagValue string, pairs []nicdiscovery.Pair) (nicdiscovery.Pair, error) {
-	if flagValue == "" {
-		return nicdiscovery.Select(pairs)
-	}
-	wanted, err := nicdiscovery.ParseFlag(flagValue)
-	if err != nil {
-		return nicdiscovery.Pair{}, err
-	}
-	for _, pair := range pairs {
-		if pairMatchesFlag(pair, wanted) {
-			return pair, nil
-		}
-	}
-	return nicdiscovery.Pair{}, fmt.Errorf("--nic-pair %q does not match any connected pair, available: %s",
-		flagValue, describePairs(pairs))
-}
-
-func pairMatchesFlag(pair, wanted nicdiscovery.Pair) bool {
-	for _, side := range [][2]nicdiscovery.NICFacts{{pair.A, pair.B}, {pair.B, pair.A}} {
-		if side[0].NodeName == wanted.A.NodeName && side[0].NICName == wanted.A.NICName &&
-			side[1].NodeName == wanted.B.NodeName && side[1].NICName == wanted.B.NICName {
-			return true
-		}
-	}
-	return false
-}
-
-func describePairs(pairs []nicdiscovery.Pair) string {
-	var res []string
-	for _, p := range pairs {
-		res = append(res, fmt.Sprintf("%s/%s <-> %s/%s",
-			p.A.NodeName, p.A.NICName, p.B.NodeName, p.B.NICName))
-	}
-	return strings.Join(res, ", ")
-}
-
-// iommuOn reports whether the node has IOMMU groups. NICs that are not
-// mlx5_core are bound to vfio-pci by the SR-IOV daemon, which needs the
-// IOMMU; the operator only enables it for vfio-pci policies, and ours are
-// netdevice.
-func iommuOn(nodeExec executor.Executor) (bool, error) {
-	out, err := nodeExec.Exec("bash", "-c", `ls /sys/class/iommu 2>/dev/null || true`)
-	if err != nil {
-		return false, fmt.Errorf("listing /sys/class/iommu: %w", err)
-	}
-	return strings.TrimSpace(out) != "", nil
+	return nicdiscovery.Discover(workers, executor.ForNode, flagValue)
 }
 
 // vf0PCIAddress returns the PCI address of VF0, e.g. "0000:07:00.2". It is
