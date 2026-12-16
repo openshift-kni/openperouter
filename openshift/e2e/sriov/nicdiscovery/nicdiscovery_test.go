@@ -78,7 +78,7 @@ cnfdr28|ens6f0np0|0C:42:A1:CC:DD:01|mlx5_core|5|Mellanox ConnectX-6 Dx|0C:42:A1:
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ParseProbes(tt.input)
+			got, err := parseProbes(tt.input)
 			if tt.wantErrContains != "" {
 				requireErrorContains(t, err, tt.wantErrContains)
 				return
@@ -168,12 +168,12 @@ func TestPairs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			requirePairsEqual(t, Pairs(tt.probes), tt.want)
+			requirePairsEqual(t, pairs(tt.probes), tt.want)
 		})
 	}
 }
 
-func TestSelect(t *testing.T) {
+func TestSelectPair(t *testing.T) {
 	mlx5A := NICFacts{
 		NodeName: "cnfdr24", NICName: "ens2f1np1", MAC: "0c:42:a1:aa:bb:01",
 		Driver: "mlx5_core", TotalVFs: 8, Model: "Mellanox ConnectX-6 Dx",
@@ -223,7 +223,7 @@ func TestSelect(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Select(tt.pairs)
+			got, err := selectPair(tt.pairs)
 			if tt.wantErr != nil {
 				requireErrorIs(t, err, tt.wantErr)
 				return
@@ -285,7 +285,7 @@ func TestValidate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := Validate(tt.pair, tt.iommuByNode)
+			err := validate(tt.pair, tt.iommuByNode)
 			if tt.wantErr == nil {
 				requireNoError(t, err)
 				return
@@ -355,9 +355,84 @@ func TestParseFlag(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ParseFlag(tt.input)
+			got, err := parseFlag(tt.input)
 			if tt.wantErr != nil {
 				requireErrorIs(t, err, tt.wantErr)
+				return
+			}
+			requireNoError(t, err)
+			if got != tt.want {
+				t.Fatalf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestChoosePair(t *testing.T) {
+	mlx5A := NICFacts{
+		NodeName: "cnfdr24", NICName: "ens2f1np1", MAC: "0c:42:a1:aa:bb:01",
+		Driver: "mlx5_core", TotalVFs: 8, Model: "Mellanox ConnectX-6 Dx",
+	}
+	mlx5B := NICFacts{
+		NodeName: "cnfdr28", NICName: "ens6f0np0", MAC: "0c:42:a1:cc:dd:01",
+		Driver: "mlx5_core", TotalVFs: 5, Model: "Mellanox ConnectX-6 Dx",
+	}
+	e810A := NICFacts{
+		NodeName: "cnfdr24", NICName: "eno12409np1", MAC: "3c:57:31:aa:bb:02",
+		Driver: "ice", TotalVFs: 128, Model: "Intel E810-XXV",
+	}
+	e810B := NICFacts{
+		NodeName: "cnfdr28", NICName: "eno12409np1", MAC: "3c:57:31:cc:dd:02",
+		Driver: "ice", TotalVFs: 128, Model: "Intel E810-XXV",
+	}
+	connected := []Pair{
+		{A: e810A, B: e810B},
+		{A: mlx5A, B: mlx5B},
+	}
+
+	tests := []struct {
+		name            string
+		flagValue       string
+		want            Pair
+		wantErrContains string
+	}{
+		{
+			name:      "empty flag falls back to the automatic selection",
+			flagValue: "",
+			want:      Pair{A: mlx5A, B: mlx5B},
+		},
+		{
+			name:      "flag matches a connected pair",
+			flagValue: "cnfdr24/ens2f1np1,cnfdr28/ens6f0np0",
+			want:      Pair{A: mlx5A, B: mlx5B},
+		},
+		{
+			name:      "flag matches in the reversed orientation",
+			flagValue: "cnfdr28/ens6f0np0,cnfdr24/ens2f1np1",
+			want:      Pair{A: mlx5A, B: mlx5B},
+		},
+		{
+			name:      "flag picks a non-preferred pair",
+			flagValue: "cnfdr24/eno12409np1,cnfdr28/eno12409np1",
+			want:      Pair{A: e810A, B: e810B},
+		},
+		{
+			name:            "flag that matches no connected pair",
+			flagValue:       "cnfdr24/ens2f1np1,cnfdr28/eno12409np1",
+			wantErrContains: `--nic-pair "cnfdr24/ens2f1np1,cnfdr28/eno12409np1" does not match any connected pair`,
+		},
+		{
+			name:            "malformed flag",
+			flagValue:       "cnfdr24/ens2f1np1",
+			wantErrContains: "malformed NIC pair flag",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := choosePair(tt.flagValue, connected)
+			if tt.wantErrContains != "" {
+				requireErrorContains(t, err, tt.wantErrContains)
 				return
 			}
 			requireNoError(t, err)
