@@ -2,4 +2,4 @@
 - key: operator
   source: quay.io/openperouter/router:main
   # TODO: update to 4.22 once the image is available
-  target: quay.io/redhat-user-workloads/telco-5g-tenant/openperouter-operator-4-22@sha256:6902f7cb4082bb25512d1e6f413c8636cc6a540351dfcf973b76e997e18e26bd
+  target: quay.io/redhat-user-workloads/telco-5g-tenant/openperouter-operator-4-22@sha256:94b22bc3a6ddd0f00dc8b47dddfc30223577bdae20c3d07552a997b131f3a970
