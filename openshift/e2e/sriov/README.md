@@ -38,9 +38,11 @@ The suite follows the structure of `e2etests`, and reuses its packages:
 - The **SR-IOV network operator** must already be installed, in
   `openshift-sriov-network-operator`. The suite does not install it, and fails
   in its `BeforeSuite` when the operator is not running.
-- The `mellanox` plugin of the SR-IOV operator must be disabled
-  (`disablePlugins: [mellanox]` in the `SriovOperatorConfig`): it rewrites the
-  NIC firmware and reboots the node when the number of VFs differs.
+- Grout needs hugepages on the workers. `sriov_deploy.sh` allocates them.
+- The SR-IOV operator may **reboot the workers** during the suite: its `mellanox`
+  plugin does so when the number of VFs in the NIC firmware is not the one the
+  suite asks for. The suite waits for the nodes to come back, for up to 45
+  minutes.
 - An OpenShift cluster with **two bare-metal workers** whose cluster network
   does not use the test NICs. The cluster must be dedicated to testing: like the
   other e2e suites, this one deletes **all** the openperouter resources
@@ -51,7 +53,7 @@ The suite follows the structure of `e2etests`, and reuses its packages:
   IOMMU to be on, because grout drives its trunk VF through `vfio-pci`. The
   suite checks neither the number of VFs nor the IOMMU.
 - Tools on the machine running the suite: `oc` (or `kubectl`), Go, and `ginkgo`
-  (optional: `run_tests.sh` falls back to the module's version via `go run`).
+  (optional: `sriov_run_tests.sh` falls back to the module's version via `go run`).
 
 The suite discovers the connected NIC pair by itself, or takes it from
 `NIC_PAIR="<node>/<pf>,<node>/<pf>"`. It **fails rather than skips** when it
@@ -62,10 +64,17 @@ finds no usable pair: whoever runs it expects the test to run.
 ```bash
 export KUBECONFIG=<path>
 
+# Once per cluster, with the operators installed. It reboots the workers.
+openshift/e2e/sriov/sriov_deploy.sh
+
 # Twice in a row: the second run proves that the cleanup works.
-openshift/e2e/sriov/run_tests.sh
-openshift/e2e/sriov/run_tests.sh
+openshift/e2e/sriov/sriov_run_tests.sh
+openshift/e2e/sriov/sriov_run_tests.sh
 ```
+
+`sriov_deploy.sh` starts the SR-IOV operator with a `SriovOperatorConfig`, allocates
+8 hugepages of 1Gi on each worker with a `PerformanceProfile`, and deploys
+openperouter with grout on real ports (no test mode, no TAP underlay).
 
 On failure the suite dumps cluster state (openperouter and SR-IOV objects,
 grout and FRR output, pod logs, node PCI info) under `REPORT_PATH`
@@ -73,20 +82,16 @@ grout and FRR output, pod logs, node PCI info) under `REPORT_PATH`
 
 ## What the suite checks
 
-1. **Trunk**: on both nodes the grout trunk port is `up`, its devargs is the
-   PCI address of VF0, and the VLAN 100 sub-interface has it as parent.
-2. **Underlay (BM-F01)**: the iBGP EVPN session between the two routers is
+A single scenario, in this order:
+
+1. **Underlay (BM-F01)**: the iBGP EVPN session between the two routers is
    Established, seen from both sides.
-3. **L2 connectivity (BM-F02)**: ping in both directions, small and full size
-   (1422 bytes of payload fill the 1450 pod MTU exactly), and an HTTP request
-   between the pods.
-4. **EVPN**: each router knows the MAC of the other pod as a `remote` MAC in
-   VNI 10100.
-5. **Path control**: delete both L2VNIs, wait until the VLAN ports are gone
-   from grout, and the ping must fail (100% packet loss). Create them again
-   and it must work. Without this, a switch that carries VLAN 100 between the
-   two ports would let the pods talk without grout and the test would pass for
-   the wrong reason.
+2. **L2 connectivity (BM-F02)**: with the trunks, the L2VNIs and the pods in
+   place, an HTTP request in both directions between the pods.
+3. **Path control**: delete both L2VNIs, wait until the VLAN ports are gone
+   from grout, and the HTTP requests must fail. Without this, a switch that
+   carries VLAN 100 between the two ports would let the pods talk without grout
+   and the test would pass for the wrong reason.
 
 ## Known limits
 

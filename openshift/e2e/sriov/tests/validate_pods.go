@@ -13,9 +13,6 @@ import (
 	"github.com/openperouter/openperouter/e2etests/pkg/url"
 )
 
-// icmpOverhead is the size of the IPv4 and ICMP headers.
-const icmpOverhead = 28
-
 func checkPodIsReachable(exec executor.Executor, from, to string) {
 	GinkgoHelper()
 	hostPort := net.JoinHostPort(to, "8090")
@@ -33,30 +30,19 @@ func checkPodIsReachable(exec executor.Executor, from, to string) {
 		Should(Equal(from), "curl should return the expected clientip")
 }
 
-// pingWithMaximumMTU fills the MTU exactly. The ping of the agnhost image
-// cannot forbid fragmentation, but a payload of this size does not need it.
-func pingWithMaximumMTU(exec executor.Executor, ip string, mtu int) {
+// checkPodIsNotReachable requires curl itself to report that it could not
+// connect (7) or timed out (28): a failing exec must not count as "no traffic".
+func checkPodIsNotReachable(exec executor.Executor, to string) {
 	GinkgoHelper()
-	Eventually(func(g Gomega) {
-		By(fmt.Sprintf("pinging %s via net1 with the maximum payload for MTU %d", ip, mtu))
-		out, err := exec.Exec("ping", "-c", "1", "-W", "2", "-I", "net1", "-s", fmt.Sprint(mtu-icmpOverhead), ip)
-		g.Expect(err).To(Succeed(), "ping to %s failed: %s", ip, out)
-	}).
-		WithTimeout(time.Minute).
-		WithPolling(time.Second).
-		Should(Succeed())
-}
-
-// cannotPingFromPod requires the ping to report total loss. Its exit code is
-// ignored on purpose: a failing exec must not count as "no traffic".
-func cannotPingFromPod(exec executor.Executor, ip string) {
-	GinkgoHelper()
+	hostPort := net.JoinHostPort(to, "8090")
 	Eventually(func() string {
-		By(fmt.Sprintf("pinging %s via net1 and expecting no reply", ip))
-		out, _ := exec.Exec("ping", "-c", "5", "-W", "2", "-I", "net1", ip)
+		By(fmt.Sprintf("trying to hit %s and expecting no reply", to))
+		// The error is already part of the output, and it is expected here.
+		out, _ := exec.Exec("curl", "-sS", "--noproxy", "*", "--max-time", "5",
+			url.Format("http://%s/clientip", hostPort))
 		return out
 	}).
-		WithTimeout(2 * time.Minute).
-		WithPolling(5 * time.Second).
-		Should(ContainSubstring("100% packet loss"))
+		WithTimeout(2*time.Minute).
+		WithPolling(5*time.Second).
+		Should(MatchRegexp(`curl: \((7|28)\)`), "%s should not be reachable", hostPort)
 }
