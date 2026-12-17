@@ -24,27 +24,34 @@ MTU only.
 There is no containerlab and no leaf: the two routers peer directly with iBGP
 (ASN 64514) over VF1. The pod MTU is 1450, so VXLAN fits in a 1500-byte link.
 
+## Layout
+
+The suite follows the structure of `e2etests`, and reuses its packages:
+
+- `suite/`: the Ginkgo entry point: flags, clients and checks on the cluster.
+- `tests/`: the specs and their helpers.
+- `../pkg/sriov`: access to the SR-IOV operator and to the VFs of the nodes.
+- `../pkg/nicdiscovery`: the discovery of the connected NIC pair.
+
 ## Requirements
 
-- Both operators must already be installed, by whatever actor owns the
-  cluster setup: the suite assumes openperouter is running and fails right
-  away, with an explicit error, if the SR-IOV operator's API does not answer
-  (it lists an `SriovNetworkNodePolicy`). `deploy.sh` is one way to get
-  there; it is not run by the suite.
+- The **SR-IOV network operator** must already be installed, in
+  `openshift-sriov-network-operator`. The suite does not install it, and fails
+  in its `BeforeSuite` when the operator is not running.
+- The `mellanox` plugin of the SR-IOV operator must be disabled
+  (`disablePlugins: [mellanox]` in the `SriovOperatorConfig`): it rewrites the
+  NIC firmware and reboots the node when the number of VFs differs.
 - An OpenShift cluster with **two bare-metal workers** whose cluster network
-  does not use the test NICs.
+  does not use the test NICs. The cluster must be dedicated to testing: like the
+  other e2e suites, this one deletes **all** the openperouter resources
+  (underlays, trunks, VNIs, ...) before and after the tests.
 - One SR-IOV PF per worker, connected to each other (direct link or a switch),
   allowing at least 4 VFs. A `mlx5_core` pair with the same model on both ends
-  is preferred: the suite picks it automatically. NICs bound to `vfio-pci`
-  (anything that is not `mlx5_core`) also need the IOMMU to be on.
-- Tools on the machine running the scripts: `oc`, `jq`, `skopeo`,
-  `operator-sdk`, `tar`, `shellcheck` (for development), and `ginkgo`
+  is preferred: the suite picks it automatically. Any other NIC also needs the
+  IOMMU to be on, because grout drives its trunk VF through `vfio-pci`. The
+  suite checks neither the number of VFs nor the IOMMU.
+- Tools on the machine running the suite: `oc` (or `kubectl`), Go, and `ginkgo`
   (optional: `run_tests.sh` falls back to the module's version via `go run`).
-- An openperouter **bundle that matches the OCP version**. On OCP 5.1
-  (RHCOS 10) the grout of the 5-0 bundle crashes: its router mounts the host
-  `nsenter`, which needs a newer glibc than the RHEL 9 image has. The 5-1
-  bundle works, e.g.
-  `quay.io/redhat-user-workloads/telco-5g-tenant/openperouter-operator-bundle-5-1:test-latest`.
 
 The suite discovers the connected NIC pair by itself, or takes it from
 `NIC_PAIR="<node>/<pf>,<node>/<pf>"`. It **fails rather than skips** when it
@@ -55,22 +62,10 @@ finds no usable pair: whoever runs it expects the test to run.
 ```bash
 export KUBECONFIG=<path>
 
-# 1. Install openperouter and the SR-IOV operator (idempotent):
-OPENPEROUTER_BUNDLE_IMAGE=<bundle> openshift/e2e/sriov/deploy.sh
-
-# 2. Run the suite, twice in a row: the second run proves the cleanup works:
+# Twice in a row: the second run proves that the cleanup works.
 openshift/e2e/sriov/run_tests.sh
 openshift/e2e/sriov/run_tests.sh
-
-# 3. Remove both operators:
-openshift/e2e/sriov/undeploy.sh
 ```
-
-`deploy.sh` allocates 4096 x 2MiB hugepages on the workers and restarts the
-kubelet (no reboot) because grout needs them and no operator sets them up.
-It also patches the webhook of bundles that start it without
-`--datapath=grout` (it would reject every `L2Trunk`), printing a warning:
-that is a bundle bug worth its own fix, admission only.
 
 On failure the suite dumps cluster state (openperouter and SR-IOV objects,
 grout and FRR output, pod logs, node PCI info) under `REPORT_PATH`
@@ -98,9 +93,4 @@ grout and FRR output, pod logs, node PCI info) under `REPORT_PATH`
 - Standard MTU (1450) only: jumbo frames, L3VNI and gateways (BM-F03) and
   DPDK pods are out of scope.
 - E810 (non-mlx5) trunk pairs are untested.
-- The hugepages, the PF-side VF settings and the underlay address of VF1 are
-  lost when a worker reboots: re-run `deploy.sh` (the suite recreates its own
-  objects on every run).
-- The `SriovNetworkNodePolicy` uses `deviceType: netdevice`; the mellanox
-  firmware plugin of the SR-IOV operator is disabled because it rewrites the
-  NIC firmware and reboots the node when the number of VFs differs.
+- The `SriovNetworkNodePolicy` uses `deviceType: netdevice`.
