@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Run the bare-metal SR-IOV VF-to-VF Ginkgo suite against an OpenShift cluster
-# prepared with ./deploy.sh. Run it twice in a row: the second run proves that
-# the suite cleans up after itself.
+# that meets the requirements of the README. Run it twice in a row: the second
+# run proves that the suite cleans up after itself.
 #
 # Environment:
 #   KUBECONFIG    cluster to test (the suite resolves it the standard way:
@@ -57,4 +57,4 @@ run_ginkgo \
     --junit-report=junit_sriov.xml \
     --output-dir="$REPORT_PATH" \
     "${ginkgo_extra[@]}" \
-    ./sriov_suite -- "${test_flags[@]}"
+    ./suite -- "${test_flags[@]}"
