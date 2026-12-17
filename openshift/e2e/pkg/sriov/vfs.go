@@ -4,7 +4,6 @@ package sriov
 
 import (
 	"fmt"
-	"path"
 	"strconv"
 	"strings"
 
@@ -22,15 +21,6 @@ func VFCount(nodeExec executor.Executor, pf string) (int, error) {
 		return 0, fmt.Errorf("parsing sriov_numvfs of %s: %w", pf, err)
 	}
 	return count, nil
-}
-
-// VFPCIAddress returns the PCI address of a VF, e.g. "0000:07:00.2".
-func VFPCIAddress(nodeExec executor.Executor, pf string, vfIndex int32) (string, error) {
-	out, err := nodeExec.Exec("readlink", "-f", vfPath(pf, vfIndex))
-	if err != nil {
-		return "", fmt.Errorf("resolving the PCI address of VF%d of %s: %w", vfIndex, pf, err)
-	}
-	return path.Base(strings.TrimSpace(out)), nil
 }
 
 // VFNetdev returns the kernel interface name of a VF. It fails when the VF

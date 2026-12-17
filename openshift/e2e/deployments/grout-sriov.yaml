@@ -1,0 +1,22 @@
+apiVersion: network.openperouter.io/v1alpha1
+kind: OpenPERouter
+metadata:
+  name: openperouter
+spec:
+  logLevel: debug
+  datapath: grout
+  routerMACPrefix: 02:00:00:00:00:00/32
+  # Outside test mode grout runs on hugepages, which only the workers have: the
+  # default tolerations would also place the router on the control plane.
+  nodeSelector:
+    node-role.kubernetes.io/worker: ""
+  grout:
+    resources:
+      requests:
+        cpu: 4
+        memory: 4Gi
+        hugepages-1Gi: 4Gi
+      limits:
+        cpu: 4
+        memory: 4Gi
+        hugepages-1Gi: 4Gi

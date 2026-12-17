@@ -53,7 +53,9 @@ if [[ -n ${NIC_PAIR:-} ]]; then
 fi
 
 cd "$SCRIPT_DIR"
+# The SR-IOV operator may reboot the nodes: the default timeout of 1h is too short.
 run_ginkgo \
+    --timeout=2h \
     --junit-report=junit_sriov.xml \
     --output-dir="$REPORT_PATH" \
     "${ginkgo_extra[@]}" \

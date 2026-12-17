@@ -71,6 +71,9 @@ deployment=kernel
 if [[ "${OPENPEROUTER_DATAPATH:-kernel}" == grout-sriov-emulated ]]; then
   deployment=hwemulation
   patch_csv true false false 0
+elif [[ "${OPENPEROUTER_DATAPATH:-kernel}" == grout-sriov ]]; then
+  deployment=grout-sriov
+  patch_csv false false false 9500
 elif [[ "${OPENPEROUTER_DATAPATH:-kernel}" == grout ]]; then
   deployment=grout-tap
   patch_csv false true true 9500
@@ -96,6 +99,10 @@ case "$deployment" in
   grout-tap)
     oc wait daemonset/controller -n "$namespace" --timeout=300s \
       --for="jsonpath=${controller}.args[?(@=='--grout-tap-underlay')]}=--grout-tap-underlay"
+    ;;
+  grout-sriov)
+    # Real SR-IOV VFs with grout test mode disabled: the controller gets no
+    # tap-underlay arg and no emulated-VF flag, so there is nothing to wait for.
     ;;
 esac
 
