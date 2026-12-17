@@ -13,6 +13,7 @@ import (
 	"github.com/openperouter/openperouter/e2etests/pkg/config"
 	"github.com/openperouter/openperouter/e2etests/pkg/executor"
 	"github.com/openperouter/openperouter/e2etests/pkg/frrk8s"
+	"github.com/openperouter/openperouter/e2etests/pkg/k8s"
 	"github.com/openperouter/openperouter/e2etests/pkg/k8sclient"
 	"github.com/openperouter/openperouter/e2etests/pkg/openperouter"
 	"github.com/openshift-kni/openperouter/openshift/e2e/pkg/sriov"
@@ -62,11 +63,15 @@ var _ = ginkgo.BeforeSuite(func() {
 	ginkgo.By("Checking that the SR-IOV network operator is installed")
 	Expect(sriov.OperatorInstalled(cs)).To(Succeed())
 
-	ginkgo.By("Waiting for router pods to be ready")
-	// The helper runs in the openperouter namespace: there is no FRR-K8s
-	// namespace as in the other suites.
-	Expect(executor.SetupNodeExec(cs, openperouter.Namespace, "busybox:1.36")).To(Succeed(),
+	// The helper has its own namespace: one of an operator may carry a LimitRange,
+	// e.g. the hugepages of grout, that keeps the helper off some nodes.
+	const nodeExecNamespace = "vf2vf-node-exec"
+	Expect(k8s.CreateNamespace(cs, nodeExecNamespace)).Error().To(Succeed())
+	ginkgo.DeferCleanup(k8s.DeleteNamespace, cs, nodeExecNamespace)
+	Expect(executor.SetupNodeExec(cs, nodeExecNamespace, "busybox:1.36")).To(Succeed(),
 		"failed to setup node-exec-helper")
+
+	ginkgo.By("Waiting for router pods to be ready")
 	Eventually(func() error {
 		routers, err := openperouter.Get(cs, false)
 		if err != nil {
