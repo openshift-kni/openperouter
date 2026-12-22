@@ -47,6 +47,7 @@ test_flags=(
     "--reporterpath=$REPORT_PATH"
     --openperouter-namespace=openshift-openperouter
     --sriov-namespace=openshift-sriov-network-operator
+    "--instrumented-nodes-label=node-role.kubernetes.io/worker-cnf="
 )
 if [[ -n ${NIC_PAIR:-} ]]; then
     test_flags+=("--nic-pair=$NIC_PAIR")

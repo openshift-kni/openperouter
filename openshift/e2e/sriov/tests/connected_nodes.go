@@ -7,6 +7,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/openperouter/openperouter/e2etests/pkg/executor"
 	"github.com/openperouter/openperouter/e2etests/pkg/k8s"
+	"github.com/openperouter/openperouter/e2etests/pkg/openperouter"
 	"github.com/openshift-kni/openperouter/openshift/e2e/pkg/nicdiscovery"
 	corev1 "k8s.io/api/core/v1"
 	clientset "k8s.io/client-go/kubernetes"
@@ -18,15 +19,16 @@ type connectedNode struct {
 	PF string
 }
 
-// connectedNodes returns the two workers with the PFs that connect them,
-// discovered or named by NICPair.
+// connectedNodes returns the two nodes selected by the instrumented nodes label,
+// with the PFs that connect them, discovered or named by NICPair.
 func connectedNodes(cs clientset.Interface) []connectedNode {
 	GinkgoHelper()
 	nodes, err := k8s.GetNodes(cs)
 	Expect(err).To(Succeed())
-	workers, err := k8s.NodesWithLabel(nodes, "node-role.kubernetes.io/worker")
+	workers, err := k8s.NodesWithLabel(nodes, openperouter.InstrumentedNodesLabel)
 	Expect(err).To(Succeed())
-	Expect(workers).To(HaveLen(2), "the two routers peer directly, so the cluster must have exactly two workers")
+	Expect(workers).To(HaveLen(2), "the two routers peer directly, so the label %q must select exactly two nodes",
+		openperouter.InstrumentedNodesLabel)
 
 	first, second := workers[0], workers[1]
 

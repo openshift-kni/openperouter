@@ -31,6 +31,8 @@ func handleFlags() {
 		"namespace where the SR-IOV network operator runs")
 	flag.StringVar(&tests.NICPair, "nic-pair", "",
 		"NIC pair to use, <node>/<pf>,<node>/<pf>; when empty the pair is discovered automatically")
+	flag.StringVar(&openperouter.InstrumentedNodesLabel, "instrumented-nodes-label", "",
+		"label selector (key=value) of the two nodes under test")
 	flag.Parse()
 }
 
@@ -58,6 +60,10 @@ var _ = ginkgo.BeforeSuite(func() {
 	Expect(err).To(Succeed())
 	tests.SriovClient, err = sriov.NewClient(clientconfig)
 	Expect(err).To(Succeed())
+
+	// Clusters may have more workers than the two peers, e.g. small virtual ones:
+	// the caller names the two.
+	Expect(openperouter.InstrumentedNodesLabel).NotTo(BeEmpty(), "--instrumented-nodes-label is required")
 
 	cs := k8sclient.New()
 	ginkgo.By("Checking that the SR-IOV network operator is installed")

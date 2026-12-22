@@ -45,8 +45,10 @@ The suite follows the structure of `e2etests`, and reuses its packages:
   minutes.
 - An OpenShift cluster with **two bare-metal workers** whose cluster network
   does not use the test NICs. Extra small virtual workers are tolerated:
-  `sriov_deploy.sh` moves any worker whose CPU count differs from the largest
-  one into a dedicated `worker-vm` pool before applying the PerformanceProfile.
+  `sriov_deploy.sh` moves the bare-metal workers to a dedicated `worker-cnf`
+  pool (they keep the worker label, so nothing else changes for them) and
+  points the PerformanceProfile at it, leaving the default worker pool, where
+  the virtual workers live, untouched.
   The cluster must be dedicated to testing: like the other e2e suites, this one
   deletes **all** the openperouter resources (underlays, trunks, VNIs, ...) before
   and after the tests.
@@ -58,7 +60,9 @@ The suite follows the structure of `e2etests`, and reuses its packages:
 - Tools on the machine running the suite: `oc` (or `kubectl`), Go, and `ginkgo`
   (optional: `sriov_run_tests.sh` falls back to the module's version via `go run`).
 
-The suite discovers the connected NIC pair by itself, or takes it from
+The suite runs on the two nodes of the `worker-cnf` pool, which `sriov_deploy.sh`
+labels with `node-role.kubernetes.io/worker-cnf`. Between them, it discovers the
+connected NIC pair by itself, or takes it from
 `NIC_PAIR="<node>/<pf>,<node>/<pf>"`. It **fails rather than skips** when it
 finds no usable pair: whoever runs it expects the test to run.
 
@@ -76,7 +80,8 @@ openshift/e2e/sriov/sriov_run_tests.sh
 ```
 
 `sriov_deploy.sh` starts the SR-IOV operator with a `SriovOperatorConfig`, allocates
-8 hugepages of 1Gi on each worker with a `PerformanceProfile`, and deploys
+8 hugepages of 1Gi on each bare-metal worker (`worker-cnf` pool) with a
+`PerformanceProfile`, and deploys
 openperouter with grout on real ports (no test mode, no TAP underlay).
 
 On failure the suite dumps cluster state (openperouter and SR-IOV objects,

@@ -6,10 +6,11 @@ spec:
   logLevel: debug
   datapath: grout
   routerMACPrefix: 02:00:00:00:00:00/32
-  # Outside test mode grout runs on hugepages, which only the workers have: the
-  # default tolerations would also place the router on the control plane.
+  # Outside test mode grout runs on hugepages, which only the nodes of the
+  # worker-cnf pool have (see sriov/deploy_performance_profile.sh): without the node
+  # selector the router would also land on the other workers and the control plane.
   nodeSelector:
-    node-role.kubernetes.io/worker: ""
+    node-role.kubernetes.io/worker-cnf: ""
   grout:
     resources:
       requests:
