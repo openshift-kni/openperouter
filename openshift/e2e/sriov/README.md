@@ -44,9 +44,12 @@ The suite follows the structure of `e2etests`, and reuses its packages:
   suite asks for. The suite waits for the nodes to come back, for up to 45
   minutes.
 - An OpenShift cluster with **two bare-metal workers** whose cluster network
-  does not use the test NICs. The cluster must be dedicated to testing: like the
-  other e2e suites, this one deletes **all** the openperouter resources
-  (underlays, trunks, VNIs, ...) before and after the tests.
+  does not use the test NICs. Extra small virtual workers are tolerated:
+  `sriov_deploy.sh` moves any worker whose CPU count differs from the largest
+  one into a dedicated `worker-vm` pool before applying the PerformanceProfile.
+  The cluster must be dedicated to testing: like the other e2e suites, this one
+  deletes **all** the openperouter resources (underlays, trunks, VNIs, ...) before
+  and after the tests.
 - One SR-IOV PF per worker, connected to each other (direct link or a switch),
   allowing at least 4 VFs. A `mlx5_core` pair with the same model on both ends
   is preferred: the suite picks it automatically. Any other NIC also needs the
