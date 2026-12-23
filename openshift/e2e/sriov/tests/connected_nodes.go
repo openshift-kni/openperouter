@@ -44,3 +44,12 @@ func connectedNodes(cs clientset.Interface) []connectedNode {
 		{Node: second, PF: pair.Second.Name},
 	}
 }
+
+// coreNodes strips the discovered PF from each connected node.
+func coreNodes(connected []connectedNode) []corev1.Node {
+	nodes := make([]corev1.Node, 0, len(connected))
+	for _, node := range connected {
+		nodes = append(nodes, node.Node)
+	}
+	return nodes
+}

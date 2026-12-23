@@ -164,7 +164,7 @@ var _ = Describe("SR-IOV VF-to-VF over grout", Ordered, func() {
 				underlayForNode(underlay, second, nodes[1], secondUnderlayNetdev, firstUnderlayIP),
 			},
 		})).To(Succeed())
-		openperouter.AssertNodesStatusReady(Updater.Client())
+		openperouter.AssertNodesStatusReady(Updater.Client(), coreNodes(nodes))
 	})
 
 	AfterAll(func() {
@@ -194,7 +194,7 @@ var _ = Describe("SR-IOV VF-to-VF over grout", Ordered, func() {
 				l2VNIForNode(l2vni, second, nodes[1]),
 			},
 		})).To(Succeed())
-		openperouter.AssertNodesStatusReady(Updater.Client())
+		openperouter.AssertNodesStatusReady(Updater.Client(), coreNodes(nodes))
 
 		By("creating one pod per node")
 		DeferCleanup(func() {
@@ -217,7 +217,7 @@ var _ = Describe("SR-IOV VF-to-VF over grout", Ordered, func() {
 		By("checking HTTP between the pods")
 		checkPodIsReachable(firstPodExecutor, firstPodIP, secondPodIP)
 		checkPodIsReachable(secondPodExecutor, secondPodIP, firstPodIP)
-		openperouter.AssertNodesStatusReady(Updater.Client())
+		openperouter.AssertNodesStatusReady(Updater.Client(), coreNodes(nodes))
 
 		// A switch that carries the VLAN between the two PFs would let the pods talk
 		// without grout, and the checks above would still pass. Removing the L2VNIs
