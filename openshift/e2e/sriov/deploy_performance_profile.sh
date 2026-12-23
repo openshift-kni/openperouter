@@ -48,6 +48,7 @@ metadata:
   labels:
     machineconfiguration.openshift.io/role: worker-cnf
 spec:
+  maxUnavailable: "100%"
   machineConfigSelector:
     matchExpressions:
     - key: machineconfiguration.openshift.io/role
