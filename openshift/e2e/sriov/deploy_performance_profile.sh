@@ -7,7 +7,7 @@ set -euo pipefail
 
 WORKER_LABEL=node-role.kubernetes.io/worker
 RESERVED_CPUS=16
-HUGEPAGES_1G=8
+HUGEPAGES_1G=16
 
 # --- Move the baremetal workers to a dedicated pool -------------------------
 #
