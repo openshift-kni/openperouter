@@ -32,7 +32,7 @@ const (
 	trunkVFIndex    = int32(0)
 	underlayVFIndex = int32(1)
 	firstPodVFIndex = 2
-	numVFs          = 4
+	numVFs          = 5
 )
 
 // sriovTimeout is enough for the SR-IOV operator to reboot the two bare-metal
