@@ -13,7 +13,7 @@ MTU only.
 ```
  node A                                                        node B
  pod-a 10.110.0.10/24                                          pod-b 10.110.0.11/24
-   | VF2 or VF3, VLAN 100                                        | VF2 or VF3, VLAN 100
+   | VF2 to VF4, VLAN 100                                        | VF2 to VF4, VLAN 100
  [ PF embedded switch ]                                        [ PF embedded switch ]
    | VF0 = L2Trunk                                               | VF0 = L2Trunk
  grout: VLAN 100 <-> VNI 10100                                 grout: VLAN 100 <-> VNI 10100
@@ -53,12 +53,13 @@ The suite follows the structure of `e2etests`, and reuses its packages:
   deletes **all** the openperouter resources (underlays, trunks, VNIs, ...) before
   and after the tests.
 - One SR-IOV PF per worker, connected to each other (direct link or a switch),
-  allowing at least 4 VFs. A `mlx5_core` pair with the same model on both ends
+  allowing at least 5 VFs. A `mlx5_core` pair with the same model on both ends
   is preferred: the suite picks it automatically. Any other NIC also needs the
   IOMMU to be on, because grout drives its trunk VF through `vfio-pci`. The
   suite checks neither the number of VFs nor the IOMMU.
 - Tools on the machine running the suite: `oc` (or `kubectl`), Go, and `ginkgo`
   (optional: `sriov_run_tests.sh` falls back to the module's version via `go run`).
+  `sriov_deploy.sh` needs `oc` and `jq`.
 
 The suite runs on the two nodes of the `worker-cnf` pool, which `sriov_deploy.sh`
 labels with `node-role.kubernetes.io/worker-cnf`. Between them, it discovers the
@@ -80,7 +81,7 @@ openshift/e2e/sriov/sriov_run_tests.sh
 ```
 
 `sriov_deploy.sh` starts the SR-IOV operator with a `SriovOperatorConfig`, allocates
-8 hugepages of 1Gi on each bare-metal worker (`worker-cnf` pool) with a
+16 hugepages of 1Gi on each bare-metal worker (`worker-cnf` pool) with a
 `PerformanceProfile`, and deploys
 openperouter with grout on real ports (no test mode, no TAP underlay).
 

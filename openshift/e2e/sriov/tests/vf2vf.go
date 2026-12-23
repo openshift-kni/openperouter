@@ -127,12 +127,15 @@ var _ = Describe("SR-IOV VF-to-VF over grout", Ordered, func() {
 	}
 
 	BeforeAll(func() {
-		Expect(CleanAll()).To(Succeed())
 		cs = k8sclient.New()
-		Expect(k8s.CreateNamespace(cs, testNamespace)).Error().To(Succeed())
+		Expect(RecreateNamespace(cs, testNamespace)).To(Succeed())
+		Expect(CleanAll()).To(Succeed())
 
 		By("Finding the connected NIC pair")
 		nodes = connectedNodes(cs)
+		// After an interrupted run, grout may still hold the VFs of the resources
+		// just deleted.
+		waitForReleasedVFs(nodes)
 
 		By("Creating the VFs")
 		firstPolicy := nodePolicyForNode(nodePolicy, first, nodes[0])
@@ -272,6 +275,19 @@ func waitForVFs(cs clientset.Interface, nodes []connectedNode, count int) {
 // its VFs back to the host.
 func removeVFs(cs clientset.Interface, nodes []connectedNode, policies ...sriovv1.SriovNetworkNodePolicy) {
 	GinkgoHelper()
+	waitForReleasedVFs(nodes)
+
+	By("Removing the VFs")
+	for _, policy := range policies {
+		Expect(deleteIfExists(&policy)).To(Succeed())
+	}
+	waitForVFs(cs, nodes, 0)
+}
+
+// waitForReleasedVFs waits until grout holds neither the trunk nor the underlay
+// VFs. VFs that do not exist count as released.
+func waitForReleasedVFs(nodes []connectedNode) {
+	GinkgoHelper()
 	By("Waiting for grout to release its VFs")
 	for _, node := range nodes {
 		for _, vfIndex := range []int32{trunkVFIndex, underlayVFIndex} {
@@ -280,12 +296,6 @@ func removeVFs(cs clientset.Interface, nodes []connectedNode, policies ...sriovv
 				Should(BeTrue(), "node %s, VF%d", node.Name, vfIndex)
 		}
 	}
-
-	By("Removing the VFs")
-	for _, policy := range policies {
-		Expect(deleteIfExists(&policy)).To(Succeed())
-	}
-	waitForVFs(cs, nodes, 0)
 }
 
 // createNetwork creates the network and waits until pods can attach to it: the

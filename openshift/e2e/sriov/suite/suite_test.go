@@ -72,7 +72,7 @@ var _ = ginkgo.BeforeSuite(func() {
 	// The helper has its own namespace: one of an operator may carry a LimitRange,
 	// e.g. the hugepages of grout, that keeps the helper off some nodes.
 	const nodeExecNamespace = "vf2vf-node-exec"
-	Expect(k8s.CreateNamespace(cs, nodeExecNamespace)).Error().To(Succeed())
+	Expect(tests.RecreateNamespace(cs, nodeExecNamespace)).To(Succeed())
 	ginkgo.DeferCleanup(k8s.DeleteNamespace, cs, nodeExecNamespace)
 	Expect(executor.SetupNodeExec(cs, nodeExecNamespace, "busybox:1.36")).To(Succeed(),
 		"failed to setup node-exec-helper")
