@@ -19,5 +19,19 @@ spec:
   logLevel: 2
 EOF
 
+# Enable parallel node reboot for the workers.
+oc apply -f - <<EOF
+apiVersion: sriovnetwork.openshift.io/v1
+kind: SriovNetworkPoolConfig
+metadata:
+  name: workers-parallel
+  namespace: openshift-sriov-network-operator
+spec:
+  maxUnavailable: 100%
+  nodeSelector:
+    matchLabels:
+      node-role.kubernetes.io/worker-cnf: ""
+EOF
+
 oc wait --for=create "$CONFIG_DAEMON" -n "$NAMESPACE" --timeout=300s
 oc rollout status "$CONFIG_DAEMON" -n "$NAMESPACE" --timeout=300s
