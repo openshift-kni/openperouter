@@ -17,6 +17,13 @@ HUGEPAGES_1G=16
 # with the worker-cnf role and point the profile at its pool. The virtual
 # workers stay in the default worker pool, untouched: nothing but the
 # worker-cnf pool picks up the MachineConfigs that the profile generates.
+#
+# Everything the pool needs -- the pool itself, the vfio-pci MachineConfig and
+# the PerformanceProfile -- is created BEFORE labeling the nodes: nodes that
+# join a pool whose rendered config is not final reboot once per render, and
+# the performance operator generates the profile's MachineConfigs
+# asynchronously. Waiting for the render (below) keeps the rollout to a single
+# reboot per node.
 
 mapfile -t WORKERS < <(oc get nodes -l "$WORKER_LABEL" \
   -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.capacity.cpu}{"\n"}{end}')
@@ -31,14 +38,6 @@ if (( $(wc -l <<< "$BM_WORKERS") < 2 )); then
   printf '%s\n' "${WORKERS[@]}" | awk -F'\t' '{print "  "$1": "$2" CPUs"}' >&2
   exit 1
 fi
-
-echo "Moving the baremetal workers to the worker-cnf pool:"
-sed 's/^/  /' <<< "$BM_WORKERS"
-
-for node in $BM_WORKERS; do
-  oc label node "$node" node-role.kubernetes.io/worker-cnf=""
-done
-
 
 oc apply -f - <<EOF
 apiVersion: machineconfiguration.openshift.io/v1
@@ -57,6 +56,29 @@ spec:
   nodeSelector:
     matchLabels:
       node-role.kubernetes.io/worker-cnf: ""
+EOF
+
+# Load vfio_pci on the worker-cnf nodes: the underlay reconcile binds the VFs
+# to vfio-pci, but the sriov-network-operator only loads the module for
+# deviceType: vfio-pci VfGroups and our policies use netdevice.
+oc apply -f - <<EOF
+apiVersion: machineconfiguration.openshift.io/v1
+kind: MachineConfig
+metadata:
+  name: 50-worker-cnf-vfio-pci
+  labels:
+    machineconfiguration.openshift.io/role: worker-cnf
+spec:
+  config:
+    ignition:
+      version: 3.2.0
+    storage:
+      files:
+      - path: /etc/modules-load.d/vfio-pci.conf
+        mode: 420
+        overwrite: true
+        contents:
+          source: data:,vfio_pci%0A
 EOF
 
 # The profile requires the two CPU sets, which together must cover all the CPUs
@@ -79,8 +101,36 @@ spec:
     node-role.kubernetes.io/worker-cnf: ""
 EOF
 
-# The pool still reports Updated until the operator renders the profile, so wait
-# for the hugepages first.
+# The render is final once it carries both the vfio-pci dropin and the
+# hugepages kernel args. Falls through on timeout: the waits below still
+# guarantee the final state, at the cost of an extra reboot cycle.
+rendered_config=""
+rendered_yaml=""
+for _ in $(seq 1 60); do
+  rendered_config=$(oc get machineconfigpool/worker-cnf -o jsonpath='{.status.configuration.name}')
+  if [[ -n "$rendered_config" ]] \
+     && rendered_yaml=$(oc get "machineconfig/$rendered_config" -o yaml) \
+     && grep -q vfio-pci.conf <<< "$rendered_yaml" \
+     && grep -q hugepagesz <<< "$rendered_yaml"; then
+    break
+  fi
+  sleep 5
+done
+
+if ! grep -q vfio-pci.conf <<< "$rendered_yaml"; then
+  echo "WARNING: ${rendered_config:-no rendered config} lacks the vfio-pci dropin; nodes may reboot twice" >&2
+fi
+
+echo "Moving the baremetal workers to the worker-cnf pool:"
+sed 's/^/  /' <<< "$BM_WORKERS"
+
+for node in $BM_WORKERS; do
+  oc label node "$node" node-role.kubernetes.io/worker-cnf=""
+done
+
+# The reboots are the slow part: the pool only reports Updated once every node
+# rebooted onto the final rendered config, so wait for the hugepages first,
+# with the longer timeout.
 oc wait node -l node-role.kubernetes.io/worker-cnf --timeout=45m \
   --for=jsonpath='{.status.allocatable.hugepages-1Gi}'="${HUGEPAGES_1G}Gi"
 oc wait machineconfigpool/worker-cnf --for=condition=Updated --timeout=10m
