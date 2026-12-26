@@ -73,7 +73,8 @@ type FRRNeighbor struct {
 	ConfiguredKeepAliveTimeMSecs int         `json:"bgpTimerConfiguredKeepAliveIntervalMsecs"`
 	ConnectRetryTimer            int         `json:"connectRetryTimer"`
 	AddressFamilyInfo            map[string]struct {
-		SentPrefixCounter int `json:"sentPrefixCounter"`
+		SentPrefixCounter     int `json:"sentPrefixCounter"`
+		AcceptedPrefixCounter int `json:"acceptedPrefixCounter"`
 	} `json:"addressFamilyInfo"`
 	ConnectionsDropped   int                     `json:"connectionsDropped"`
 	NeighborCapabilities FRRNeighborCapabilities `json:"neighborCapabilities"`
