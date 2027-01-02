@@ -18,6 +18,7 @@ cat <<DNSEOF > "${DNS_CONF}"
 address=/api.${CLUSTER_DOMAIN}/${API_VIP}
 address=/api-int.${CLUSTER_DOMAIN}/${API_VIP}
 address=/.apps.${CLUSTER_DOMAIN}/${INGRESS_VIP}
+local=/${CLUSTER_DOMAIN}/
 
 ${DNS_LIST_IPV4}
 DNSEOF
@@ -28,6 +29,7 @@ cat "${DNS_CONF}"
 ip vrf exec "${VRF_NAME}" dnsmasq -d \
   --conf-file="${DNS_CONF}" \
   --no-dhcp-interface="lo" \
+  --bind-interfaces \
   --listen-address="${LISTEN_ADDRESS_IPV4}" \
   --no-resolv \
   --no-hosts
